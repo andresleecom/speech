@@ -21,6 +21,4 @@ updates:
       # and .deb, which is a user-facing decision rather than a dependency bump.
       # Without this rule Dependabot reopened the same failing PR every week.
       - dependency-name: "PyGObject"
-        update-types:
-          - "version-update:semver-major"
-          - "version-update:semver-minor"
+        versions: [">=3.50"]
