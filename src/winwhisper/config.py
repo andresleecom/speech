@@ -53,22 +53,6 @@ class Settings(BaseModel):
     # Names and terms you use often (e.g. product names, people, jargon).
     # They bias transcription and cleanup toward these exact spellings.
     custom_vocabulary: list[str] = Field(default_factory=list)
-    # Hands-free mode: say any wake phrase to start dictation, the stop
-    # phrase (or a few seconds of silence) to finish and paste.
-    wake_word_enabled: bool = False
-    wake_phrases: list[str] = Field(
-        default_factory=lambda: ["hey speech", "oye speech"]
-    )
-    # Language override for the take started by each wake phrase. Absent
-    # phrases keep the configured language_mode. Keys are normalised phrases.
-    wake_phrase_languages: dict[str, str] = Field(
-        default_factory=lambda: {"hey speech": "en", "oye speech": "es"}
-    )
-    stop_phrase: str = "stop"
-    wake_silence_timeout_seconds: float = 3.0
-    # tiny is the safe default for CPU-only machines. On a GPU, base/small
-    # hear accented or code-switched phrases much better.
-    wake_model_size: str = "tiny"
 
     model_config = ConfigDict(extra="ignore")
 
@@ -108,51 +92,6 @@ class Settings(BaseModel):
     def validate_language_favorites(cls, value: object) -> list[str | None]:
         return list(normalize_language_favorites(value))
 
-    @field_validator("wake_phrases", mode="before")
-    @classmethod
-    def validate_wake_phrases(cls, value: object) -> list[str]:
-        from .wake_word import normalize_phrase
-
-        raw = [value] if isinstance(value, str) else list(value or ())
-        phrases = [phrase for phrase in (normalize_phrase(item) for item in raw) if phrase]
-        if not phrases:
-            raise ValueError(f"At least one wake phrase is required: {value!r}")
-        return phrases
-
-    @field_validator("wake_phrase_languages", mode="before")
-    @classmethod
-    def validate_wake_phrase_languages(cls, value: object) -> dict[str, str]:
-        from .wake_word import normalize_phrase
-
-        if value is None:
-            return {"hey speech": "en", "oye speech": "es"}
-        if not isinstance(value, dict):
-            raise ValueError(
-                f"wake_phrase_languages must be a mapping of phrase to language: {value!r}"
-            )
-        result: dict[str, str] = {}
-        for raw_phrase, raw_language in value.items():
-            phrase = normalize_phrase(raw_phrase)
-            if not phrase:
-                continue
-            normalized = normalize_language_mode(raw_language)
-            if normalized is None or normalized == AUTO_LANGUAGE_MODE:
-                raise ValueError(
-                    f"Unsupported wake phrase language: {raw_language!r}"
-                )
-            result[phrase] = normalized
-        return result
-
-    @field_validator("stop_phrase", mode="before")
-    @classmethod
-    def validate_phrase(cls, value: object) -> str:
-        from .wake_word import normalize_phrase
-
-        normalized = normalize_phrase(value)
-        if not normalized:
-            raise ValueError(f"Phrase must contain at least one word: {value!r}")
-        return normalized
-
     @field_validator("model_size", mode="before")
     @classmethod
     def validate_model_size(cls, value: object) -> str:
@@ -160,20 +99,6 @@ class Settings(BaseModel):
         if not size:
             return "small"
         return size
-
-    @field_validator("wake_model_size", mode="before")
-    @classmethod
-    def validate_wake_model_size(cls, value: object) -> str:
-        size = str(value).strip()
-        if not size:
-            raise ValueError("wake_model_size must not be empty")
-        return size
-
-    @field_validator("wake_silence_timeout_seconds", mode="before")
-    @classmethod
-    def validate_silence_timeout(cls, value: object) -> float:
-        seconds = float(value)  # raises for non-numeric input
-        return min(30.0, max(1.0, seconds))
 
 
 def app_data_dir() -> Path:
@@ -253,7 +178,6 @@ def load_settings_report() -> SettingsLoadReport:
         _migrate_audio_input_device(data)
         _migrate_device(data)
         _migrate_compute_type(data)
-        _migrate_wake_phrase(data)
         _migrate_model_size(data)
     except (ValueError, TypeError) as exc:
         _log_warning(
@@ -457,15 +381,6 @@ def _migrate_compute_type(data: dict[str, object]) -> None:
             DEFAULT_COMPUTE_TYPE,
         )
         data["compute_type"] = DEFAULT_COMPUTE_TYPE
-
-
-def _migrate_wake_phrase(data: dict[str, object]) -> None:
-    """Move the old single wake_phrase key into the wake_phrases list."""
-    if "wake_phrase" not in data or "wake_phrases" in data:
-        return
-    old_phrase = data.pop("wake_phrase")
-    if isinstance(old_phrase, str) and old_phrase.strip():
-        data["wake_phrases"] = [old_phrase]
 
 
 def _load_dotenv() -> None:

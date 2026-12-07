@@ -1093,58 +1093,6 @@ def test_start_recording_shows_floating_overlay(monkeypatch, tmp_path):
     assert FakeOverlay.instances[0].events == ["show:ScreenPoint(x=240, y=320)"]
 
 
-def test_hotkey_take_pauses_and_resumes_wake_listener(monkeypatch, tmp_path):
-    class FakeWakeListener:
-        def __init__(self) -> None:
-            self.paused = False
-
-        def pause(self) -> None:
-            self.paused = True
-
-        def resume(self) -> None:
-            self.paused = False
-
-    restored: list[int | None] = []
-    inserted: list[str] = []
-    controller = make_controller(monkeypatch, tmp_path, restored, inserted)
-    controller.settings.wake_word_enabled = True
-    listener = FakeWakeListener()
-    controller._wake_listener = listener
-
-    controller.toggle()
-    assert listener.paused is True
-    assert controller.recorder.is_recording() is True
-
-    controller.toggle()
-    assert inserted == [("Hola mundo", "ctrl_v")]
-    assert listener.paused is False
-
-
-def test_hotkey_failed_start_resumes_wake_listener(monkeypatch, tmp_path):
-    class FakeWakeListener:
-        def __init__(self) -> None:
-            self.paused = False
-
-        def pause(self) -> None:
-            self.paused = True
-
-        def resume(self) -> None:
-            self.paused = False
-
-    class FailingRecorder(FakeRecorder):
-        def start_recording(self) -> None:
-            raise RuntimeError("mic unavailable")
-
-    controller = make_controller(monkeypatch, tmp_path, [], [])
-    controller.settings.wake_word_enabled = True
-    controller.recorder = FailingRecorder()
-    listener = FakeWakeListener()
-    controller._wake_listener = listener
-
-    controller.toggle()
-
-    assert controller.recorder.is_recording() is False
-    assert listener.paused is False
 
 
 def test_overlay_stop_restores_target_window_before_paste(monkeypatch, tmp_path):

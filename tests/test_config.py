@@ -31,7 +31,6 @@ def test_defaults_when_no_file_exists(monkeypatch, tmp_path):
     assert settings.audio_input_device_host_api is None
     assert settings.language_favorites == ["en", "es", None]
     assert settings.custom_vocabulary == []
-    assert settings.wake_phrase_languages == {"hey speech": "en", "oye speech": "es"}
     assert (tmp_path / "settings.json").exists()
 
 
@@ -135,6 +134,27 @@ def test_saved_gpu_device_is_normalized_on_load(monkeypatch, tmp_path):
 
     assert settings.device == "cuda"
     assert settings.compute_type == "float16"
+
+
+def test_legacy_voice_activation_settings_preserve_gpu_and_mouse(monkeypatch, tmp_path):
+    monkeypatch.setenv("WINWHISPER_APPDATA_DIR", str(tmp_path))
+    hotkeys = {"force_english": "<mouse_x1>", "force_spanish": "<mouse_x2>"}
+    (tmp_path / "settings.json").write_text(
+        json.dumps({
+            "wake_word_enabled": True,
+            "wake_phrases": ["hey speech"],
+            "device": "cuda",
+            "compute_type": "float16",
+            "hotkeys": hotkeys,
+        }),
+        encoding="utf-8",
+    )
+    settings = load_settings()
+    assert settings.device == "cuda"
+    assert settings.compute_type == "float16"
+    for action, combo in hotkeys.items():
+        assert settings.hotkeys[action] == combo
+    assert "wake_word_enabled" not in settings.model_dump()
 
 
 def test_unusable_saved_device_falls_back_to_cpu_without_losing_other_settings(
